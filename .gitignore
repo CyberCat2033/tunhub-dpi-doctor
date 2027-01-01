@@ -1,0 +1,7 @@
+dist/
+pages/
+*.pem
+bin/
+scratch/
+__pycache__/
+*.pyc

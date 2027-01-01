@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package (e.g. v1.1.0)"
+        required: true
+        type: string
+      sequence:
+        description: "Monotonic release sequence (defaults to commit count or 1)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      skip_pages: ${{ steps.publish.outputs.skip_pages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Test and vet
+        run: |
+          go test -race ./...
+          go vet ./...
+
+      - name: Build static Linux x64 binary
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          VERSION="${TAG#v}"
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          mkdir -p dist/bin
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o dist/bin/tunhub-dpi-doctor ./cmd/tunhub-dpi-doctor
+
+      - name: Package release bundle
+        env:
+          TUNHUB_PLUGIN_SIGNING_KEY: ${{ secrets.TUNHUB_PLUGIN_SIGNING_KEY }}
+          TUNHUB_PLUGIN_KEY_ID: ${{ vars.TUNHUB_PLUGIN_KEY_ID }}
+          INPUT_SEQ: ${{ inputs.sequence }}
+        run: |
+          SEQ="${INPUT_SEQ:-$(git rev-list --count HEAD)}"
+          if [ "${SEQ}" -lt 1 ]; then SEQ=1; fi
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}"
+          if [ -n "${TUNHUB_PLUGIN_SIGNING_KEY}" ]; then
+            KEY_FILE="$(mktemp "${RUNNER_TEMP}/signing-key.XXXXXX")"
+            trap 'rm -f "${KEY_FILE}"' EXIT
+            chmod 600 "${KEY_FILE}"
+            printf '%s\n' "${TUNHUB_PLUGIN_SIGNING_KEY}" > "${KEY_FILE}"
+            python3 scripts/package-release.py \
+              --binary dist/bin/tunhub-dpi-doctor \
+              --version "${VERSION}" \
+              --sequence "${SEQ}" \
+              --url "${URL}" \
+              --out-dir dist/release \
+              --key "${KEY_FILE}" \
+              --key-id "${TUNHUB_PLUGIN_KEY_ID:-cybercat-studio-v1}"
+          else
+            echo "::warning::TUNHUB_PLUGIN_SIGNING_KEY is not set; publishing unsigned bundle."
+            python3 scripts/package-release.py \
+              --binary dist/bin/tunhub-dpi-doctor \
+              --version "${VERSION}" \
+              --sequence "${SEQ}" \
+              --url "${URL}" \
+              --out-dir dist/release \
+              --unsigned
+          fi
+
+      - name: Publish GitHub Release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_SIGNING_KEY: ${{ secrets.TUNHUB_PLUGIN_SIGNING_KEY != '' }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            if [ "${HAS_SIGNING_KEY}" != "true" ]; then
+              echo "::warning::Release ${TAG} already exists and TUNHUB_PLUGIN_SIGNING_KEY is unset; refusing to overwrite existing assets with an unsigned build."
+              echo "skip_pages=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            gh release upload "${TAG}" --clobber \
+              dist/release/tunhub-dpi-doctor.tar.gz \
+              dist/release/bundle.json \
+              dist/release/SHA256SUMS
+          else
+            gh release create "${TAG}" \
+              --title "TunHub DPI Doctor ${TAG}" \
+              --generate-notes \
+              dist/release/tunhub-dpi-doctor.tar.gz \
+              dist/release/bundle.json \
+              dist/release/SHA256SUMS
+          fi
+
+      - name: Upload Pages artifact
+        if: steps.publish.outputs.skip_pages != 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/release/pages
+
+  deploy-pages:
+    needs: release
+    if: ${{ !failure() && !cancelled() && needs.release.outputs.skip_pages != 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

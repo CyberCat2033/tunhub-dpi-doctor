@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TunHub DPI Doctor</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-ic" aria-hidden="true">
+          <svg viewBox="0 0 40 40" fill="none">
+            <circle cx="20" cy="20" r="15" stroke="currentColor" stroke-width="1.8" opacity="0.28"/>
+            <circle cx="20" cy="20" r="9.5" stroke="currentColor" stroke-width="1.8" opacity="0.52"/>
+            <path d="M20 20 L31 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="20" cy="20" r="3.2" fill="currentColor"/>
+            <circle cx="31" cy="11" r="2.4" fill="#84d9a6"/>
+          </svg>
+        </div>
+        <div>
+          <h1>TunHub DPI Doctor <small>ISP · DPI · TSPU · GFW Live Diagnostics</small></h1>
+        </div>
+      </div>
+
+      <span class="mode-badge" id="modeBadge">Connecting...</span>
+
+      <div class="row actions end">
+        <button type="button" id="btnHistory" title="Recent diagnostic reports (H)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>History</span>
+        </button>
+        <button type="button" id="btnExportJson" title="Export report as JSON (E)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>JSON</span>
+        </button>
+        <button type="button" id="btnExportMd" title="Export report as Markdown (Shift+E)">
+          <span>MD</span>
+        </button>
+        <button type="button" id="btnTheme" title="Toggle Dark / Light theme (T)" aria-label="Toggle theme">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" id="btnHelp" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+          <span>?</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="route-banner" id="routeBanner" role="status" aria-live="polite">
+      <span class="route-dot" id="routeDot"></span>
+      <span id="routeText">Detecting active network route and DNS mode...</span>
+      <span class="session-pill end" id="sessionPill" hidden></span>
+    </div>
+
+    <main class="board">
+      <section class="hero-grid" aria-label="Diagnostic Overview">
+        <div class="panel hero-control">
+          <div class="score-row">
+            <div class="score-ring" id="scoreRing" data-tone="idle">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="50"/>
+                <circle class="ring-fill" id="scoreArc" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+              </svg>
+              <div class="score-center">
+                <strong id="scoreNum">--</strong>
+                <small>ISP SCORE</small>
+              </div>
+            </div>
+            <div class="score-meta">
+              <span class="status-pill" id="scoreLabel">Ready</span>
+              <h2 id="heroHeadline">Live DPI &amp; Transport Diagnostics</h2>
+              <p id="heroSummary">Measure DNS integrity, TLS SNI resets, 16–64 KB stream cutoffs, and QUIC/UDP 443 reachability.</p>
+              <div class="progress-wrap" id="progressWrap" aria-hidden="true">
+                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                <span class="progress-text" id="progressText">Idle</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="preset-block">
+            <div class="preset-head">
+              <span class="section-eyebrow">Region Preset</span>
+              <span class="preset-desc" id="presetDesc">Select target censorship profile</span>
+            </div>
+            <div class="preset-pills" id="presetPills" role="radiogroup" aria-label="Region presets"></div>
+          </div>
+
+          <div class="row hero-cta">
+            <button type="button" class="primary run-btn" id="btnRun">
+              <svg id="btnRunIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span id="btnRunLabel">Run Live Probe</span>
+            </button>
+            <span class="run-meta" id="runMeta">Bounded unprivileged checks · 3–6s deadlines</span>
+          </div>
+        </div>
+
+        <div class="panel radar-panel" id="radarPanel">
+          <div class="panel-head">
+            <div>
+              <span class="section-eyebrow">5-Pillar Live Radar</span>
+              <h2>Real-Time Probe Heatmap</h2>
+            </div>
+            <span class="scan-chip" id="scanChip">Idle</span>
+          </div>
+
+          <svg class="radar-svg" id="radarSvg" viewBox="0 0 560 276" role="img" aria-label="Five pillar diagnostic radar heatmap">
+            <defs>
+              <radialGradient id="radarGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="var(--primary)" stop-opacity="0"/>
+              </radialGradient>
+              <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="var(--primary)" stop-opacity="0"/>
+                <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.45"/>
+              </linearGradient>
+              <clipPath id="clip-sub-dns"><rect x="18" y="52" width="170" height="26"/></clipPath>
+              <clipPath id="clip-sub-tls"><rect x="370" y="52" width="170" height="26"/></clipPath>
+              <clipPath id="clip-sub-stream"><rect x="18" y="216" width="170" height="26"/></clipPath>
+              <clipPath id="clip-sub-quic"><rect x="370" y="216" width="170" height="26"/></clipPath>
+              <clipPath id="clip-sub-latency"><rect x="218" y="236" width="124" height="24"/></clipPath>
+            </defs>
+
+            <!-- Concentric Radar Rings -->
+            <g class="radar-rings" transform="translate(280,142)">
+              <circle r="118" fill="url(#radarGlow)"/>
+              <circle r="112" class="ring-line"/>
+              <circle r="76" class="ring-line"/>
+              <circle r="40" class="ring-line"/>
+              <g class="radar-sweep" id="radarSweep">
+                <path d="M0,0 L112,0 A112,112 0 0,0 79,-79 Z" fill="url(#sweepGrad)"/>
+                <line x1="0" y1="0" x2="112" y2="0" stroke="var(--primary)" stroke-width="2" opacity="0.8"/>
+              </g>
+            </g>
+
+            <!-- Connector Wires -->
+            <g class="radar-wires">
+              <path id="wire-dns" class="r-wire" d="M280,142 L116,58"/>
+              <path id="wire-tls" class="r-wire" d="M280,142 L444,58"/>
+              <path id="wire-stream" class="r-wire" d="M280,142 L106,216"/>
+              <path id="wire-quic" class="r-wire" d="M280,142 L454,216"/>
+              <path id="wire-latency" class="r-wire" d="M280,142 L280,244"/>
+            </g>
+
+            <!-- Center Hub -->
+            <g transform="translate(280,142)">
+              <circle r="28" class="hub-bg"/>
+              <circle r="22" class="hub-inner"/>
+              <text y="-2" text-anchor="middle" class="hub-title">ISP</text>
+              <text y="12" text-anchor="middle" class="hub-sub" id="hubStatus">IDLE</text>
+            </g>
+
+            <!-- 5 Interactive Pillar Nodes -->
+            <g class="p-node" id="node-dns" data-pillar="dns" tabindex="0" role="button" aria-label="Filter DNS Integrity">
+              <rect x="10" y="18" width="188" height="66" rx="16" class="p-box"/>
+              <circle cx="28" cy="40" r="5" class="p-dot"/>
+              <text x="41" y="44" class="p-title">DNS Integrity</text>
+              <text x="184" y="44" text-anchor="end" class="p-score" id="pscore-dns">--</text>
+              <text x="24" y="68" class="p-sub" id="psub-dns" clip-path="url(#clip-sub-dns)">System vs DoH check</text>
+            </g>
+
+            <g class="p-node" id="node-tls" data-pillar="tls" tabindex="0" role="button" aria-label="Filter TLS SNI DPI">
+              <rect x="362" y="18" width="188" height="66" rx="16" class="p-box"/>
+              <circle cx="380" cy="40" r="5" class="p-dot"/>
+              <text x="393" y="44" class="p-title">TLS SNI DPI</text>
+              <text x="536" y="44" text-anchor="end" class="p-score" id="pscore-tls">--</text>
+              <text x="376" y="68" class="p-sub" id="psub-tls" clip-path="url(#clip-sub-tls)">Handshake &amp; RST check</text>
+            </g>
+
+            <g class="p-node" id="node-stream" data-pillar="stream" tabindex="0" role="button" aria-label="Filter 16-64 KB Stream">
+              <rect x="10" y="182" width="188" height="66" rx="16" class="p-box"/>
+              <circle cx="28" cy="204" r="5" class="p-dot"/>
+              <text x="41" y="208" class="p-title">Stream 64 KB</text>
+              <text x="184" y="208" text-anchor="end" class="p-score" id="pscore-stream">--</text>
+              <text x="24" y="232" class="p-sub" id="psub-stream" clip-path="url(#clip-sub-stream)">16 KB TSPU cutoff</text>
+            </g>
+
+            <g class="p-node" id="node-quic" data-pillar="quic" tabindex="0" role="button" aria-label="Filter QUIC UDP 443">
+              <rect x="362" y="182" width="188" height="66" rx="16" class="p-box"/>
+              <circle cx="380" cy="204" r="5" class="p-dot"/>
+              <text x="393" y="208" class="p-title">QUIC / UDP</text>
+              <text x="536" y="208" text-anchor="end" class="p-score" id="pscore-quic">--</text>
+              <text x="376" y="232" class="p-sub" id="psub-quic" clip-path="url(#clip-sub-quic)">QUIC negotiation</text>
+            </g>
+
+            <g class="p-node" id="node-latency" data-pillar="all" tabindex="0" role="button" aria-label="Show all findings">
+              <rect x="210" y="206" width="140" height="58" rx="16" class="p-box"/>
+              <circle cx="226" cy="226" r="5" class="p-dot"/>
+              <text x="238" y="230" class="p-title">Latency</text>
+              <text x="338" y="230" text-anchor="end" class="p-score" id="pscore-latency">--</text>
+              <text x="224" y="251" class="p-sub" id="psub-latency" clip-path="url(#clip-sub-latency)">RTT matrix</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Protocol Verdicts">
+        <div class="panel-head">
+          <div>
+            <span class="section-eyebrow">Transport Compatibility</span>
+            <h2>Actionable Protocol Verdicts</h2>
+          </div>
+          <span class="muted-note" id="verdictNote">Evaluated from live TCP, TLS, Stream &amp; QUIC/UDP telemetry</span>
+        </div>
+        <div class="verdicts-grid" id="verdictsGrid"></div>
+      </section>
+
+      <section class="pair-grid">
+        <div class="panel" aria-label="Prioritized Advisories">
+          <div class="panel-head">
+            <div>
+              <span class="section-eyebrow">TunHub &amp; ISP Advisory</span>
+              <h2>Recommended Actions</h2>
+            </div>
+          </div>
+          <div class="advisories-list" id="advisoriesList"></div>
+        </div>
+
+        <div class="panel" aria-label="Custom Domain and Port Tester">
+          <div class="panel-head">
+            <div>
+              <span class="section-eyebrow">On-Demand Probe</span>
+              <h2>Custom Domain &amp; Port Tester</h2>
+            </div>
+          </div>
+          <form class="custom-form" id="customForm">
+            <input type="text" id="customInput" placeholder="Domain or host:port (e.g. discord.com:443)" autocomplete="off" spellcheck="false" aria-label="Custom domain or host and port">
+            <button type="submit" class="tonal" id="btnCustomTest">Test Target</button>
+          </form>
+          <div class="quick-chips" id="quickChips">
+            <button type="button" class="chip" data-host="discord.com">discord.com</button>
+            <button type="button" class="chip" data-host="youtube.com">youtube.com</button>
+            <button type="button" class="chip" data-host="chatgpt.com">chatgpt.com</button>
+            <button type="button" class="chip" data-host="telegram.org">telegram.org</button>
+          </div>
+          <div class="custom-output" id="customOutput">
+            <p class="empty-hint">Enter any public domain or <code>host:port</code> to run an immediate SSRF-protected DNS + TLS SNI + QUIC/UDP + 64 KiB stream check.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Detailed Probe Findings">
+        <div class="panel-head findings-head">
+          <div>
+            <span class="section-eyebrow">Raw Telemetry</span>
+            <h2>Diagnostic Findings</h2>
+          </div>
+          <div class="filter-tabs" id="filterTabs" role="tablist" aria-label="Filter findings by pillar">
+            <button type="button" class="active" data-filter="all" role="tab" aria-selected="true">All</button>
+            <button type="button" data-filter="dns" role="tab" aria-selected="false">DNS</button>
+            <button type="button" data-filter="tls" role="tab" aria-selected="false">TLS SNI</button>
+            <button type="button" data-filter="stream" role="tab" aria-selected="false">16–64 KB</button>
+            <button type="button" data-filter="quic" role="tab" aria-selected="false">QUIC / UDP</button>
+          </div>
+        </div>
+        <div class="findings-list" id="findingsList" role="listbox" aria-label="Probe findings"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Keyboard Shortcuts Overlay Modal -->
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <div class="dialog-head">
+      <h2 id="helpTitle">Keyboard Shortcuts</h2>
+      <button type="button" class="close-btn" data-close="helpDialog" aria-label="Close">✕</button>
+    </div>
+    <p>Every action supports both keyboard navigation and mouse interaction with a shared selection cursor.</p>
+    <div class="kbd-grid">
+      <kbd>R</kbd><span>Run or stop live diagnostic probe</span>
+      <kbd>1</kbd><span>Select Russia · TSPU preset</span>
+      <kbd>2</kbd><span>Select China · GFW preset</span>
+      <kbd>3</kbd><span>Select Iran preset</span>
+      <kbd>4</kbd><span>Select Global preset</span>
+      <kbd>/</kbd><span>Focus Custom Domain &amp; Port Tester</span>
+      <kbd>j / k</kbd><span>Move selection cursor down / up (also ↑ / ↓)</span>
+      <kbd>Enter</kbd><span>Expand or collapse selected finding telemetry</span>
+      <kbd>E</kbd><span>Export diagnostic report as JSON</span>
+      <kbd>Shift + E</kbd><span>Export diagnostic report as Markdown</span>
+      <kbd>H</kbd><span>Open recent diagnostic history</span>
+      <kbd>T</kbd><span>Toggle Dark / Light M3 Expressive theme</span>
+      <kbd>?</kbd><span>Show this keyboard shortcuts overlay</span>
+      <kbd>Esc</kbd><span>Close dialog or blur input</span>
+    </div>
+  </dialog>
+
+  <!-- Recent Reports History Dialog -->
+  <dialog id="historyDialog" aria-labelledby="historyTitle">
+    <div class="dialog-head">
+      <h2 id="historyTitle">Recent Diagnostic Reports</h2>
+      <button type="button" class="close-btn" data-close="historyDialog" aria-label="Close">✕</button>
+    </div>
+    <p>Up to 20 reports are saved locally. TunHub session reports expire with the session.</p>
+    <div class="history-list" id="historyList"></div>
+  </dialog>
+
+  <div class="snackbar" id="snackbar" role="status" aria-live="polite" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

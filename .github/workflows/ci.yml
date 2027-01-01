@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test and vet
+        run: |
+          go test -race ./...
+          go vet ./...
+
+      - name: Check UI JavaScript syntax
+        run: node --check internal/ui/assets/app.js
+
+      - name: Smoke-test Linux x64 release packaging
+        run: |
+          mkdir -p dist/smoke
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o dist/smoke/tunhub-dpi-doctor ./cmd/tunhub-dpi-doctor
+          python3 scripts/package-release.py \
+            --binary dist/smoke/tunhub-dpi-doctor \
+            --version 1.1.0 \
+            --sequence 1 \
+            --url "https://github.com/${{ github.repository }}/releases/download/v1.1.0" \
+            --out-dir dist/smoke/out \
+            --unsigned
+          test -f dist/smoke/out/tunhub-dpi-doctor.tar.gz
+          test -f dist/smoke/out/bundle.json
+          test -f dist/smoke/out/SHA256SUMS
+          test -f dist/smoke/out/pages/index.html
+          test -f dist/smoke/out/pages/index.json
